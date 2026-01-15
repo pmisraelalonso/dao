@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DAO Voting Platform</title>
+    <script src="https://cdn.ethers.io/lib/ethers-5.7.2.umd.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+        }
+        h1 {
+            color: #667eea;
+            margin-bottom: 10px;
+            font-size: 2.5rem;
+        }
+        .subtitle {
+            color: #666;
+            margin-bottom: 30px;
+            font-size: 1.1rem;
+        }
+        .wallet-section {
+            background: #f7f9fc;
+            padding: 20px;
+            border-radius: 12px;
+            margin-bottom: 30px;
+            border: 2px solid #e0e7ff;
+        }
+        .btn {
+            background: #667eea;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 1rem;
+            font-weight: 600;
+            transition: all 0.3s;
+        }
+        .btn:hover { background: #5568d3; transform: translateY(-2px); }
+        .btn:disabled { background: #ccc; cursor: not-allowed; }
+        .connected {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            flex-wrap: wrap;
+        }
+        .address {
+            background: white;
+            padding: 10px 20px;
+            border-radius: 8px;
+            font-family: monospace;
+            border: 2px solid #667eea;
+        }
+        .balance {
+            background: #10b981;
+            color: white;
+            padding: 10px 20px;
+            border-radius: 8px;
+            font-weight: 600;
+        }
+        .section {
+            margin-bottom: 40px;
+        }
+        .section h2 {
+            color: #1f2937;
+            margin-bottom: 20px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid #e5e7eb;
+        }
+        .form-group {
+            margin-bottom: 20px;
+        }
+        label {
+            display: block;
+            margin-bottom: 8px;
+            color: #374151;
+            font-weight: 600;
+        }
+        input, textarea {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #e5e7eb;
+            border-radius: 8px;
+            font-size: 1rem;
+            transition: border-color 0.3s;
+        }
+        input:focus, textarea:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+        textarea {
+            resize: vertical;
+            min-height: 100px;
+        }
+        .proposal-card {
+            background: #f9fafb;
+            padding: 20px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+            border: 2px solid #e5e7eb;
+            transition: all 0.3s;
+        }
+        .proposal-card:hover {
+            border-color: #667eea;
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.1);
+        }
+        .proposal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: start;
+            margin-bottom: 15px;
+        }
+        .proposal-id {
+            background: #667eea;
+            color: white;
+            padding: 4px 12px;
+            border-radius: 6px;
+            font-size: 0.875rem;
+            font-weight: 600;
+        }
+        .status-badge {
+            padding: 6px 16px;
+            border-radius: 20px;
+            font-size: 0.875rem;
+            font-weight: 600;
+        }
+        .status-pending { background: #fef3c7; color: #92400e; }
+        .status-active { background: #d1fae5; color: #065f46; }
+        .status-succeeded { background: #dbeafe; color: #1e40af; }
+        .status-executed { background: #e0e7ff; color: #3730a3; }
+        .status-defeated { background: #fee2e2; color: #991b1b; }
+        .proposal-title {
+            font-size: 1.25rem;
+            font-weight: 700;
+            color: #1f2937;
+            margin-bottom: 10px;
+        }
+        .proposal-description {
+            color: #6b7280;
+            margin-bottom: 15px;
+            line-height: 1.6;
+        }
+        .vote-stats {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+        .vote-stat {
+            text-align: center;
+            padding: 12px;
+            border-radius: 8px;
+        }
+        .vote-for { background: #d1fae5; }
+        .vote-against { background: #fee2e2; }
+        .vote-abstain { background: #f3f4f6; }
+        .vote-stat-label {
+            font-size: 0.875rem;
+            color: #6b7280;
+            margin-bottom: 4px;
+        }
+        .vote-stat-value {
+            font-size: 1.25rem;
+            font-weight: 700;
+            color: #1f2937;
+        }
+        .vote-buttons {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .btn-for { background: #10b981; }
+        .btn-for:hover { background: #059669; }
+        .btn-against { background: #ef4444; }
+        .btn-against:hover { background: #dc2626; }
+        .btn-abstain { background: #6b7280; }
+        .btn-abstain:hover { background: #4b5563; }
+        .info-text {
+            color: #6b7280;
+            font-size: 0.875rem;
+            margin-top: 10px;
+        }
+        .error {
+            background: #fee2e2;
+            color: #991b1b;
+            padding: 12px 20px;
+            border-radius: 8px;
+            margin-top: 10px;
+            border-left: 4px solid #dc2626;
+        }
+        .success {
+            background: #d1fae5;
+            color: #065f46;
+            padding: 12px 20px;
+            border-radius: 8px;
+            margin-top: 10px;
+            border-left: 4px solid #10b981;
+        }
+        .loading {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid rgba(255,255,255,.3);
+            border-radius: 50%;
+            border-top-color: #fff;
+            animation: spin 1s ease-in-out infinite;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🗳️ DAO Voting Platform</h1>
+        <p class="subtitle">Plataforma de votación descentralizada con transacciones gasless</p>
+
+        <!-- Wallet Connection -->
+        <div class="wallet-section">
+            <div id="walletDisconnected">
+                <button class="btn" onclick="connectWallet()">🔐 Conectar MetaMask</button>
+            </div>
+            <div id="walletConnected" style="display: none;">
+                <div class="connected">
+                    <span class="address" id="userAddress"></span>
+                    <span class="balance" id="userBalance"></span>
+                    <button class="btn" onclick="disconnectWallet()">Desconectar</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Create Proposal -->
+        <div class="section">
+            <h2>✨ Crear Nueva Propuesta</h2>
+            <form id="proposalForm" onsubmit="createProposal(event)">
+                <div class="form-group">
+                    <label>Título de la Propuesta</label>
+                    <input type="text" id="proposalTitle" placeholder="Ej: Actualizar el sistema de votación" required>
+                </div>
+                <div class="form-group">
+                    <label>Descripción</label>
+                    <textarea id="proposalDescription" placeholder="Describe los detalles de tu propuesta..." required></textarea>
+                </div>
+                <button type="submit" class="btn" id="createBtn">Crear Propuesta (Gasless)</button>
+                <div id="createMessage"></div>
+            </form>
+        </div>
+
+        <!-- Proposals List -->
+        <div class="section">
+            <h2>📋 Propuestas Activas</h2>
+            <button class="btn" onclick="loadProposals()">🔄 Actualizar Propuestas</button>
+            <div id="proposalsList" style="margin-top: 20px;"></div>
+        </div>
+    </div>
+
+    <script>
+        const DAO_ADDRESS = '0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512';
+        const FORWARDER_ADDRESS = '0x5FbDB2315678afecb367f032d93F642f64180aa3';
+        
+        const DAO_ABI = [
+            "function createProposal(string memory description) external",
+            "function vote(uint256 proposalId, uint8 voteType) external",
+            "function proposalCount() external view returns (uint256)",
+            "function getProposal(uint256 proposalId) external view returns (tuple(string description, address proposer, uint256 forVotes, uint256 againstVotes, uint256 abstainVotes, uint256 startBlock, uint256 endBlock, bool executed))",
+            "function getProposalState(uint256 proposalId) external view returns (uint8)",
+            "function hasVoted(uint256 proposalId, address voter) external view returns (bool)",
+            "function minimumBalance() external view returns (uint256)"
+        ];
+
+        let provider, signer, daoContract, userAddress;
+
+        async function connectWallet() {
+            try {
+                if (!window.ethereum) {
+                    alert('Por favor instala MetaMask');
+                    return;
+                }
+
+                await window.ethereum.request({ method: 'eth_requestAccounts' });
+                provider = new ethers.providers.Web3Provider(window.ethereum);
+                signer = provider.getSigner();
+                userAddress = await signer.getAddress();
+                daoContract = new ethers.Contract(DAO_ADDRESS, DAO_ABI, signer);
+
+                const balance = await provider.getBalance(userAddress);
+                const balanceInEth = ethers.utils.formatEther(balance);
+
+                document.getElementById('userAddress').textContent = userAddress.slice(0, 6) + '...' + userAddress.slice(-4);
+                document.getElementById('userBalance').textContent = parseFloat(balanceInEth).toFixed(4) + ' ETH';
+                document.getElementById('walletDisconnected').style.display = 'none';
+                document.getElementById('walletConnected').style.display = 'block';
+
+                loadProposals();
+            } catch (error) {
+                console.error('Error connecting wallet:', error);
+                alert('Error al conectar: ' + error.message);
+            }
+        }
+
+        function disconnectWallet() {
+            document.getElementById('walletDisconnected').style.display = 'block';
+            document.getElementById('walletConnected').style.display = 'none';
+            userAddress = null;
+        }
+
+        async function createProposal(event) {
+            event.preventDefault();
+            const btn = document.getElementById('createBtn');
+            const msgDiv = document.getElementById('createMessage');
+            
+            try {
+                if (!userAddress) {
+                    msgDiv.innerHTML = '<div class="error">⚠️ Por favor conecta tu wallet primero</div>';
+                    return;
+                }
+
+                btn.disabled = true;
+                btn.innerHTML = '<span class="loading"></span> Creando...';
+                msgDiv.innerHTML = '';
+
+                const description = document.getElementById('proposalTitle').value + ' | ' + 
+                                  document.getElementById('proposalDescription').value;
+
+                const tx = await daoContract.createProposal(description);
+                msgDiv.innerHTML = '<div class="success">⏳ Transacción enviada. Esperando confirmación...</div>';
+                
+                await tx.wait();
+                
+                msgDiv.innerHTML = '<div class="success">✅ ¡Propuesta creada exitosamente!</div>';
+                document.getElementById('proposalForm').reset();
+                
+                setTimeout(() => loadProposals(), 2000);
+            } catch (error) {
+                console.error('Error creating proposal:', error);
+                msgDiv.innerHTML = `<div class="error">❌ Error: ${error.message}</div>`;
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Crear Propuesta (Gasless)';
+            }
+        }
+
+        async function loadProposals() {
+            const listDiv = document.getElementById('proposalsList');
+            
+            try {
+                if (!userAddress) {
+                    listDiv.innerHTML = '<p class="info-text">🔐 Conecta tu wallet para ver las propuestas</p>';
+                    return;
+                }
+
+                listDiv.innerHTML = '<p class="info-text">⏳ Cargando propuestas...</p>';
+
+                const count = await daoContract.proposalCount();
+                
+                if (count.toNumber() === 0) {
+                    listDiv.innerHTML = '<p class="info-text">📭 No hay propuestas aún. ¡Sé el primero en crear una!</p>';
+                    return;
+                }
+
+                let html = '';
+                for (let i = count.toNumber() - 1; i >= 0; i--) {
+                    const proposal = await daoContract.getProposal(i);
+                    const state = await daoContract.getProposalState(i);
+                    const hasVoted = await daoContract.hasVoted(i, userAddress);
+
+                    const [title, desc] = proposal.description.split(' | ');
+                    const stateNames = ['Pendiente', 'Activa', 'Derrotada', 'Exitosa', 'Ejecutada'];
+                    const stateClasses = ['pending', 'active', 'defeated', 'succeeded', 'executed'];
+
+                    html += `
+                        <div class="proposal-card">
+                            <div class="proposal-header">
+                                <span class="proposal-id">Propuesta #${i}</span>
+                                <span class="status-badge status-${stateClasses[state]}">${stateNames[state]}</span>
+                            </div>
+                            <div class="proposal-title">${title || 'Propuesta sin título'}</div>
+                            <div class="proposal-description">${desc || proposal.description}</div>
+                            <div class="vote-stats">
+                                <div class="vote-stat vote-for">
+                                    <div class="vote-stat-label">✅ A Favor</div>
+                                    <div class="vote-stat-value">${proposal.forVotes.toString()}</div>
+                                </div>
+                                <div class="vote-stat vote-against">
+                                    <div class="vote-stat-label">❌ En Contra</div>
+                                    <div class="vote-stat-value">${proposal.againstVotes.toString()}</div>
+                                </div>
+                                <div class="vote-stat vote-abstain">
+                                    <div class="vote-stat-label">⚪ Abstención</div>
+                                    <div class="vote-stat-value">${proposal.abstainVotes.toString()}</div>
+                                </div>
+                            </div>
+                            ${state === 1 && !hasVoted ? `
+                                <div class="vote-buttons">
+                                    <button class="btn btn-for" onclick="vote(${i}, 0)">✅ Votar A Favor</button>
+                                    <button class="btn btn-against" onclick="vote(${i}, 1)">❌ Votar En Contra</button>
+                                    <button class="btn btn-abstain" onclick="vote(${i}, 2)">⚪ Abstención</button>
+                                </div>
+                            ` : hasVoted ? '<p class="info-text">✓ Ya has votado en esta propuesta</p>' : ''}
+                        </div>
+                    `;
+                }
+                
+                listDiv.innerHTML = html;
+            } catch (error) {
+                console.error('Error loading proposals:', error);
+                listDiv.innerHTML = `<div class="error">❌ Error al cargar propuestas: ${error.message}</div>`;
+            }
+        }
+
+        async function vote(proposalId, voteType) {
+            try {
+                const voteNames = ['A Favor', 'En Contra', 'Abstención'];
+                const tx = await daoContract.vote(proposalId, voteType);
+                alert(`⏳ Votando ${voteNames[voteType]}... Espera la confirmación.`);
+                await tx.wait();
+                alert(`✅ ¡Voto registrado exitosamente!`);
+                loadProposals();
+            } catch (error) {
+                console.error('Error voting:', error);
+                alert(`❌ Error al votar: ${error.message}`);
+            }
+        }
+
+        // Auto-connect if MetaMask was previously connected
+        window.addEventListener('load', async () => {
+            if (window.ethereum) {
+                try {
+                    const accounts = await window.ethereum.request({ method: 'eth_accounts' });
+                    if (accounts.length > 0) {
+                        connectWallet();
+                    }
+                } catch (error) {
+                    console.error('Error checking accounts:', error);
+                }
+            }
+        });
+    </script>
+</body>
+</html>
