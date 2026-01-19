@@ -3,6 +3,8 @@
 import { useState } from 'react';
 import { ethers } from 'ethers';
 import { depositDirect, createProposalDirect } from '@/lib/daoHelpers';
+import { getDAOContract, getForwarderContract } from '@/lib/contracts';
+import { buildRequest, signMetaTxRequest, relayMetaTx } from '@/lib/metatx';
 
 interface CreateProposalProps {
   provider: ethers.BrowserProvider;
@@ -20,6 +22,7 @@ export default function CreateProposal({ signer, onSuccess }: CreateProposalProp
   const [creating, setCreating] = useState(false);
   const [depositing, setDepositing] = useState(false);
   const [showDepositForm, setShowDepositForm] = useState(false);
+  const [useGasless, setUseGasless] = useState(false);
 
   const handleDeposit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -67,15 +70,47 @@ export default function CreateProposal({ signer, onSuccess }: CreateProposalProp
     try {
       const durationDays = parseInt(duration);
       const amountInWei = ethers.parseEther(amount);
-      const tx = await createProposalDirect(
-        signer,
-        recipient,
-        amountInWei,
-        durationDays,
-        description
-      );
       
-      alert(`✅ Propuesta creada exitosamente!\n\nTx Hash: ${tx.hash}\n\nLos miembros del DAO pueden votar ahora.`);
+      if (useGasless) {
+        // Use gasless transaction via relayer
+        const userAddress = await signer.getAddress();
+        const daoContract = getDAOContract(signer);
+        const forwarderContract = getForwarderContract(signer);
+        
+        // Encode the function call
+        const data = daoContract.interface.encodeFunctionData('createProposal', [
+          recipient,
+          amountInWei,
+          durationDays,
+          description
+        ]);
+        
+        // Build and sign the meta-transaction
+        const request = await buildRequest(
+          forwarderContract,
+          userAddress,
+          await daoContract.getAddress(),
+          data
+        );
+        
+        const { signature } = await signMetaTxRequest(signer, forwarderContract, request);
+        
+        // Send to relayer
+        const result = await relayMetaTx(signature, request);
+        
+        alert(`✅ Propuesta creada exitosamente (sin gas)!\n\nTx Hash: ${result.txHash}\n\nLos miembros del DAO pueden votar ahora.`);
+      } else {
+        // Use direct transaction (user pays gas)
+        const tx = await createProposalDirect(
+          signer,
+          recipient,
+          amountInWei,
+          durationDays,
+          description
+        );
+        
+        alert(`✅ Propuesta creada exitosamente!\n\nTx Hash: ${tx.hash}\n\nLos miembros del DAO pueden votar ahora.`);
+      }
       
       // Reset form
       setRecipient('');
@@ -225,6 +260,24 @@ export default function CreateProposal({ signer, onSuccess }: CreateProposalProp
             <p className="text-xs text-gray-500 mt-1">
               {description.length}/500 caracteres
             </p>
+          </div>
+
+          <div className="flex items-center space-x-3 bg-purple-50 border border-purple-200 rounded-lg p-4">
+            <input
+              type="checkbox"
+              id="useGasless"
+              checked={useGasless}
+              onChange={(e) => setUseGasless(e.target.checked)}
+              className="w-5 h-5 text-purple-600 bg-white border-gray-300 rounded focus:ring-purple-500 focus:ring-2 cursor-pointer"
+            />
+            <label htmlFor="useGasless" className="flex-1 cursor-pointer">
+              <span className="text-sm font-medium text-gray-900">
+                ⚡ Use gasless transaction (relayer pays gas)
+              </span>
+              <p className="text-xs text-gray-600 mt-1">
+                Activa esta opción para crear la propuesta sin pagar gas. El relayer procesará la transacción por ti.
+              </p>
+            </label>
           </div>
 
           <button

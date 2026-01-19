@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { ethers } from 'ethers';
 import { DAO_ABI, DAO_ADDRESS, FORWARDER_ADDRESS, FORWARDER_ABI, VoteType } from '@/lib/contracts';
 import { buildRequest, signMetaTxRequest, relayMetaTx } from '@/lib/metatx';
+import { voteDirect } from '@/lib/daoHelpers';
 
 enum ProposalStatus {
   ACTIVE = 0,
@@ -36,6 +37,7 @@ export default function ProposalList({ provider, signer, userAddress }: Proposal
   const [proposals, setProposals] = useState<Proposal[]>([]);
   const [loading, setLoading] = useState(true);
   const [voting, setVoting] = useState<number | null>(null);
+  const [useGasless, setUseGasless] = useState(true);
 
   const loadProposals = async () => {
     try {
@@ -100,23 +102,32 @@ export default function ProposalList({ provider, signer, userAddress }: Proposal
     setVoting(proposalId);
     try {
       const dao = new ethers.Contract(DAO_ADDRESS, DAO_ABI, signer);
-      const forwarder = new ethers.Contract(FORWARDER_ADDRESS, FORWARDER_ABI, signer);
       const hasVoted = await dao.hasVoted(proposalId, userAddress);
       if (hasVoted) {
-        alert('You have already voted on this proposal');
+        alert('Ya has votado en esta propuesta');
         setVoting(null);
         return;
       }
-      const data = dao.interface.encodeFunctionData('vote', [proposalId, voteType]);
-      const request = await buildRequest(forwarder, userAddress, DAO_ADDRESS, data);
-      const { signature } = await signMetaTxRequest(signer, forwarder, request);
-      const result = await relayMetaTx(signature, request);
-      alert(`Vote submitted! Tx: ${result.txHash}`);
+      
+      if (useGasless) {
+        // Use gasless transaction via relayer
+        const forwarder = new ethers.Contract(FORWARDER_ADDRESS, FORWARDER_ABI, signer);
+        const data = dao.interface.encodeFunctionData('vote', [proposalId, voteType]);
+        const request = await buildRequest(forwarder, userAddress, DAO_ADDRESS, data);
+        const { signature } = await signMetaTxRequest(signer, forwarder, request);
+        const result = await relayMetaTx(signature, request);
+        alert(`✅ Voto enviado exitosamente (sin gas)!\n\nTx Hash: ${result.txHash}`);
+      } else {
+        // Use direct transaction (user pays gas)
+        const tx = await voteDirect(signer, proposalId, voteType);
+        alert(`✅ Voto enviado exitosamente!\n\nTx Hash: ${tx.hash}`);
+      }
+      
       await loadProposals();
     } catch (error: unknown) {
       console.error('Vote failed:', error);
       const errorMessage = error instanceof Error ? error.message : String(error);
-      alert(`Vote failed: ${errorMessage}`);
+      alert(`❌ Error al votar:\n\n${errorMessage}`);
     } finally {
       setVoting(null);
     }
@@ -159,6 +170,23 @@ export default function ProposalList({ provider, signer, userAddress }: Proposal
 
   return (
     <div className="space-y-4">
+      <div className="flex items-center space-x-3 bg-purple-50 border border-purple-200 rounded-lg p-4">
+        <input
+          type="checkbox"
+          id="useGaslessVote"
+          checked={useGasless}
+          onChange={(e) => setUseGasless(e.target.checked)}
+          className="w-5 h-5 text-purple-600 bg-white border-gray-300 rounded focus:ring-purple-500 focus:ring-2 cursor-pointer"
+        />
+        <label htmlFor="useGaslessVote" className="flex-1 cursor-pointer">
+          <span className="text-sm font-medium text-gray-900">
+            ⚡ Use gasless transaction (relayer pays gas)
+          </span>
+          <p className="text-xs text-gray-600 mt-1">
+            Activa esta opción para votar sin pagar gas. El relayer procesará la transacción por ti.
+          </p>
+        </label>
+      </div>
       {proposals.map((proposal) => (
         <div key={proposal.id} className="border rounded-lg p-6 bg-white shadow-sm">
           <div className="flex justify-between items-start mb-4">
